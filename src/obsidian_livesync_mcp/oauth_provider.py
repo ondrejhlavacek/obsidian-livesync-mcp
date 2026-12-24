@@ -192,6 +192,7 @@ class OIDCDelegatingProvider(OAuthAuthorizationServerProvider):
             "redirect_uri": self._callback_url,
             "state": internal_state,
             "scope": "openid email profile",
+            "prompt": "select_account",
             "code_challenge": upstream_code_challenge,
             "code_challenge_method": "S256",
         }
