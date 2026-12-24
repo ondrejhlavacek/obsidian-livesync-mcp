@@ -11,6 +11,10 @@ def _env_int(name: str, default: int) -> int:
     return int(raw)
 
 
+def _split_list(raw: str) -> tuple[str, ...]:
+    return tuple(item.strip() for item in raw.split(",") if item.strip())
+
+
 @dataclass(frozen=True)
 class Config:
     couch_url: str = os.environ.get("OBSIDIAN_COUCH_URL", "") or os.environ.get("COUCHDB_URL", "")
@@ -45,6 +49,9 @@ class Config:
     oauth_client_id: str | None = os.environ.get("OAUTH_CLIENT_ID") or None
     oauth_client_secret: str | None = os.environ.get("OAUTH_CLIENT_SECRET") or None
     oauth_authorized_email: str | None = os.environ.get("OAUTH_AUTHORIZED_EMAIL") or None
+    oauth_allowed_redirect_uris: tuple[str, ...] = field(
+        default_factory=lambda: _split_list(os.environ.get("OAUTH_ALLOWED_REDIRECT_URIS", ""))
+    )
 
     def __post_init__(self):
         if not self.couch_url:
@@ -54,11 +61,17 @@ class Config:
                 raise ValueError("OAUTH_CLIENT_ID is required when OAUTH_ISSUER_URL is set.")
             if not self.oauth_client_secret:
                 raise ValueError("OAUTH_CLIENT_SECRET is required when OAUTH_ISSUER_URL is set.")
-            if not self.oauth_authorized_email:
+            if not self.oauth_authorized_emails:
                 raise ValueError(
                     "OAUTH_AUTHORIZED_EMAIL is required when OAUTH_ISSUER_URL is set. "
                     "Without it, any user who can authenticate with the OIDC provider "
                     "would have full vault access."
+                )
+            if not self.oauth_allowed_redirect_uris:
+                raise ValueError(
+                    "OAUTH_ALLOWED_REDIRECT_URIS is required when OAUTH_ISSUER_URL is set. "
+                    "Without it, a login link crafted by anyone could deliver an "
+                    "authorization code for the vault to their own server."
                 )
         if self.link_ttl_seconds <= 0:
             raise ValueError("MCP_LINK_TTL_SECONDS must be positive.")
@@ -82,6 +95,18 @@ class Config:
     @property
     def oauth_enabled(self) -> bool:
         return self.oauth_issuer_url is not None
+
+    @property
+    def oauth_authorized_emails(self) -> tuple[str, ...]:
+        return _split_list(self.oauth_authorized_email or "")
+
+    def is_redirect_uri_allowed(self, redirect_uri: str) -> bool:
+        if "#" in redirect_uri:
+            return False
+        return any(
+            redirect_uri.startswith(allowed) if allowed.endswith("/") else redirect_uri == allowed
+            for allowed in self.oauth_allowed_redirect_uris
+        )
 
     @property
     def oauth_callback_path(self) -> str:

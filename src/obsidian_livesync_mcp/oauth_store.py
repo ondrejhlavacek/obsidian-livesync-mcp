@@ -3,6 +3,8 @@
 import asyncio
 import logging
 import time
+from hashlib import sha256
+from uuid import UUID
 
 import httpx
 from mcp.server.auth.provider import AccessToken, RefreshToken
@@ -31,6 +33,17 @@ DESIGN_DOC = {
         },
     },
 }
+
+
+def token_doc_id(token_type: str, token: str) -> str:
+    return f"{token_type}:{sha256(token.encode()).hexdigest()}"
+
+
+def is_issued_client_id(client_id: str) -> bool:
+    try:
+        return str(UUID(client_id)) == client_id
+    except ValueError:
+        return False
 
 
 class OAuthStore:
@@ -67,9 +80,12 @@ class OAuthStore:
 
     async def ensure_db(self) -> None:
         """Create the OAuth database and design document if they don't exist."""
-        # Create database
-        resp = await self._put(f"{self._couch_url}/{OAUTH_DB_NAME}")
-        if resp.status_code not in (201, 412):  # 412 = already exists
+        resp = await self._get(self._base_url)
+        if resp.status_code == 404:
+            resp = await self._put(self._base_url)
+            if resp.status_code != 412:  # 412 = already exists
+                resp.raise_for_status()
+        else:
             resp.raise_for_status()
 
         # Create or update design document
@@ -94,6 +110,8 @@ class OAuthStore:
     # ── Client CRUD ───────────────────────────────────────────────
 
     async def get_client(self, client_id: str) -> OAuthClientInformationFull | None:
+        if not is_issued_client_id(client_id):
+            return None
         resp = await self._get(f"/client:{client_id}")
         if resp.status_code == 404:
             return None
@@ -115,17 +133,18 @@ class OAuthStore:
     # ── Access Token CRUD ─────────────────────────────────────────
 
     async def get_access_token(self, token: str) -> AccessToken | None:
-        resp = await self._get(f"/access_token:{token}")
+        doc_id = token_doc_id("access_token", token)
+        resp = await self._get(f"/{doc_id}")
         if resp.status_code == 404:
             return None
         resp.raise_for_status()
         doc = resp.json()
         # Lazy expiry check
         if doc.get("expires_at") and doc["expires_at"] < int(time.time()):
-            await self._delete_doc(f"access_token:{token}", doc["_rev"])
+            await self._delete_doc(doc_id, doc["_rev"])
             return None
         return AccessToken(
-            token=doc["token"],
+            token=token,
             client_id=doc["client_id"],
             scopes=doc.get("scopes", []),
             expires_at=doc.get("expires_at"),
@@ -133,49 +152,50 @@ class OAuthStore:
         )
 
     async def save_access_token(self, token: AccessToken, token_pair_id: str) -> None:
+        doc_id = token_doc_id("access_token", token.token)
         doc = {
-            "_id": f"access_token:{token.token}",
+            "_id": doc_id,
             "type": "access_token",
-            "token": token.token,
             "client_id": token.client_id,
             "scopes": token.scopes,
             "expires_at": token.expires_at,
             "resource": token.resource,
             "token_pair_id": token_pair_id,
         }
-        resp = await self._put(f"/access_token:{token.token}", json=doc)
+        resp = await self._put(f"/{doc_id}", json=doc)
         resp.raise_for_status()
 
     # ── Refresh Token CRUD ────────────────────────────────────────
 
     async def get_refresh_token(self, token: str) -> RefreshToken | None:
-        resp = await self._get(f"/refresh_token:{token}")
+        doc_id = token_doc_id("refresh_token", token)
+        resp = await self._get(f"/{doc_id}")
         if resp.status_code == 404:
             return None
         resp.raise_for_status()
         doc = resp.json()
         # Lazy expiry check
         if doc.get("expires_at") and doc["expires_at"] < int(time.time()):
-            await self._delete_doc(f"refresh_token:{token}", doc["_rev"])
+            await self._delete_doc(doc_id, doc["_rev"])
             return None
         return RefreshToken(
-            token=doc["token"],
+            token=token,
             client_id=doc["client_id"],
             scopes=doc.get("scopes", []),
             expires_at=doc.get("expires_at"),
         )
 
     async def save_refresh_token(self, token: RefreshToken, token_pair_id: str) -> None:
+        doc_id = token_doc_id("refresh_token", token.token)
         doc = {
-            "_id": f"refresh_token:{token.token}",
+            "_id": doc_id,
             "type": "refresh_token",
-            "token": token.token,
             "client_id": token.client_id,
             "scopes": token.scopes,
             "expires_at": token.expires_at,
             "token_pair_id": token_pair_id,
         }
-        resp = await self._put(f"/refresh_token:{token.token}", json=doc)
+        resp = await self._put(f"/{doc_id}", json=doc)
         resp.raise_for_status()
 
     # ── Cascading Revocation ──────────────────────────────────────
@@ -204,7 +224,7 @@ class OAuthStore:
         Looks up the token doc to find its token_pair_id, then deletes all
         other tokens sharing that pair ID (cascading revocation).
         """
-        doc_id = f"{token_type}:{token_value}"
+        doc_id = token_doc_id(token_type, token_value)
         resp = await self._get(f"/{doc_id}")
         if resp.status_code == 404:
             return

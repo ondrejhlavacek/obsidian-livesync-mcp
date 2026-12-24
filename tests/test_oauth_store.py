@@ -8,7 +8,12 @@ import respx
 from mcp.server.auth.provider import AccessToken, RefreshToken
 from mcp.shared.auth import OAuthClientInformationFull
 
-from obsidian_livesync_mcp.oauth_store import DESIGN_DOC, OAUTH_DB_NAME, OAuthStore
+from obsidian_livesync_mcp.oauth_store import (
+    DESIGN_DOC,
+    OAUTH_DB_NAME,
+    OAuthStore,
+    token_doc_id,
+)
 
 COUCH_URL = "http://localhost:5984"
 BASE_URL = f"{COUCH_URL}/{OAUTH_DB_NAME}"
@@ -34,6 +39,7 @@ def store():
 
 async def test_ensure_db_creates_database_and_design_doc(store):
     with respx.mock:
+        respx.get(BASE_URL).mock(return_value=httpx.Response(404))
         # Database creation
         respx.put(f"{COUCH_URL}/{OAUTH_DB_NAME}").mock(
             return_value=httpx.Response(201, json={"ok": True})
@@ -51,9 +57,7 @@ async def test_ensure_db_creates_database_and_design_doc(store):
 async def test_ensure_db_skips_existing_database(store):
     with respx.mock:
         # Database already exists
-        respx.put(f"{COUCH_URL}/{OAUTH_DB_NAME}").mock(
-            return_value=httpx.Response(412, json={"error": "file_exists"})
-        )
+        respx.get(BASE_URL).mock(return_value=httpx.Response(200, json={}))
         # Design doc exists with same views
         respx.get(f"{BASE_URL}/_design/oauth").mock(
             return_value=httpx.Response(
@@ -73,7 +77,7 @@ async def test_ensure_db_skips_existing_database(store):
 
 async def test_save_and_get_client(store, mock_couch):
     client_info = OAuthClientInformationFull(
-        client_id="test-client",
+        client_id="0b6f0c5e-3f0a-4c55-9d7e-6a1c2f6d8b11",
         client_secret="test-secret",
         redirect_uris=["https://example.com/callback"],
         grant_types=["authorization_code", "refresh_token"],
@@ -82,19 +86,23 @@ async def test_save_and_get_client(store, mock_couch):
     )
 
     # Save: check for existing (not found), then put
-    mock_couch.get("/client:test-client").mock(return_value=httpx.Response(404))
-    mock_couch.put("/client:test-client").mock(return_value=httpx.Response(201, json={"ok": True}))
+    mock_couch.get("/client:0b6f0c5e-3f0a-4c55-9d7e-6a1c2f6d8b11").mock(
+        return_value=httpx.Response(404)
+    )
+    mock_couch.put("/client:0b6f0c5e-3f0a-4c55-9d7e-6a1c2f6d8b11").mock(
+        return_value=httpx.Response(201, json={"ok": True})
+    )
     await store.save_client(client_info)
 
     # Get: return the doc
-    mock_couch.get("/client:test-client").mock(
+    mock_couch.get("/client:0b6f0c5e-3f0a-4c55-9d7e-6a1c2f6d8b11").mock(
         return_value=httpx.Response(
             200,
             json={
-                "_id": "client:test-client",
+                "_id": "client:0b6f0c5e-3f0a-4c55-9d7e-6a1c2f6d8b11",
                 "_rev": "1-abc",
                 "type": "client",
-                "client_id": "test-client",
+                "client_id": "0b6f0c5e-3f0a-4c55-9d7e-6a1c2f6d8b11",
                 "client_secret": "test-secret",
                 "redirect_uris": ["https://example.com/callback"],
                 "grant_types": ["authorization_code", "refresh_token"],
@@ -103,23 +111,24 @@ async def test_save_and_get_client(store, mock_couch):
             },
         )
     )
-    result = await store.get_client("test-client")
+    result = await store.get_client("0b6f0c5e-3f0a-4c55-9d7e-6a1c2f6d8b11")
     assert result is not None
-    assert result.client_id == "test-client"
+    assert result.client_id == "0b6f0c5e-3f0a-4c55-9d7e-6a1c2f6d8b11"
 
 
 async def test_get_client_not_found(store, mock_couch):
-    mock_couch.get("/client:unknown").mock(return_value=httpx.Response(404))
-    result = await store.get_client("unknown")
+    mock_couch.get("/client:0b6f0c5e-3f0a-4c55-9d7e-6a1c2f6d8b11").mock(
+        return_value=httpx.Response(404)
+    )
+    result = await store.get_client("0b6f0c5e-3f0a-4c55-9d7e-6a1c2f6d8b11")
     assert result is None
 
 
 async def test_get_access_token_does_not_depend_on_store_client(store, mock_couch):
     token_doc = {
-        "_id": "access_token:tok_abc",
+        "_id": token_doc_id("access_token", "tok_abc"),
         "_rev": "1-abc",
         "type": "access_token",
-        "token": "tok_abc",
         "client_id": "client1",
         "scopes": [],
         "expires_at": int(time.time()) + 3600,
@@ -131,7 +140,9 @@ async def test_get_access_token_does_not_depend_on_store_client(store, mock_couc
             raise AssertionError("store should not use its shared _client during requests")
 
     store._client = BrokenClient()
-    mock_couch.get("/access_token:tok_abc").mock(return_value=httpx.Response(200, json=token_doc))
+    mock_couch.get(f"/{token_doc_id('access_token', 'tok_abc')}").mock(
+        return_value=httpx.Response(200, json=token_doc)
+    )
 
     result = await store.get_access_token("tok_abc")
 
@@ -150,19 +161,21 @@ async def test_save_and_get_access_token(store, mock_couch):
         expires_at=int(time.time()) + 3600,
     )
 
-    mock_couch.put("/access_token:tok_abc").mock(
+    mock_couch.put(f"/{token_doc_id('access_token', 'tok_abc')}").mock(
         return_value=httpx.Response(201, json={"ok": True})
     )
     await store.save_access_token(token, "pair1")
+    request = mock_couch.calls.last.request
+    assert "tok_abc" not in str(request.url)
+    assert b"tok_abc" not in request.content
 
-    mock_couch.get("/access_token:tok_abc").mock(
+    mock_couch.get(f"/{token_doc_id('access_token', 'tok_abc')}").mock(
         return_value=httpx.Response(
             200,
             json={
-                "_id": "access_token:tok_abc",
+                "_id": token_doc_id("access_token", "tok_abc"),
                 "_rev": "1-abc",
                 "type": "access_token",
-                "token": "tok_abc",
                 "client_id": "client1",
                 "scopes": [],
                 "expires_at": int(time.time()) + 3600,
@@ -178,14 +191,13 @@ async def test_save_and_get_access_token(store, mock_couch):
 async def test_get_expired_access_token_returns_none(store, mock_couch):
     expired_time = int(time.time()) - 1
 
-    mock_couch.get("/access_token:tok_old").mock(
+    mock_couch.get(f"/{token_doc_id('access_token', 'tok_old')}").mock(
         return_value=httpx.Response(
             200,
             json={
-                "_id": "access_token:tok_old",
+                "_id": token_doc_id("access_token", "tok_old"),
                 "_rev": "1-abc",
                 "type": "access_token",
-                "token": "tok_old",
                 "client_id": "client1",
                 "scopes": [],
                 "expires_at": expired_time,
@@ -193,7 +205,7 @@ async def test_get_expired_access_token_returns_none(store, mock_couch):
             },
         )
     )
-    mock_couch.delete("/access_token:tok_old").mock(
+    mock_couch.delete(f"/{token_doc_id('access_token', 'tok_old')}").mock(
         return_value=httpx.Response(200, json={"ok": True})
     )
 
@@ -212,19 +224,18 @@ async def test_save_and_get_refresh_token(store, mock_couch):
         expires_at=int(time.time()) + 86400,
     )
 
-    mock_couch.put("/refresh_token:ref_abc").mock(
+    mock_couch.put(f"/{token_doc_id('refresh_token', 'ref_abc')}").mock(
         return_value=httpx.Response(201, json={"ok": True})
     )
     await store.save_refresh_token(token, "pair1")
 
-    mock_couch.get("/refresh_token:ref_abc").mock(
+    mock_couch.get(f"/{token_doc_id('refresh_token', 'ref_abc')}").mock(
         return_value=httpx.Response(
             200,
             json={
-                "_id": "refresh_token:ref_abc",
+                "_id": token_doc_id("refresh_token", "ref_abc"),
                 "_rev": "1-abc",
                 "type": "refresh_token",
-                "token": "ref_abc",
                 "client_id": "client1",
                 "scopes": [],
                 "expires_at": int(time.time()) + 86400,

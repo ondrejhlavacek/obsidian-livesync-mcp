@@ -62,6 +62,7 @@ OAUTH_ISSUER_URL=https://your-oidc-provider.example.com
 OAUTH_CLIENT_ID=your-client-id
 OAUTH_CLIENT_SECRET=your-client-secret
 OAUTH_AUTHORIZED_EMAIL=you@example.com
+OAUTH_ALLOWED_REDIRECT_URIS=https://claude.ai/api/mcp/auth_callback
 ```
 
 ## Architecture
@@ -91,7 +92,7 @@ Enabled when `OAUTH_ISSUER_URL` is set. Adds OAuth 2.1 authorization server dele
 - **`oauth_provider.py`** — `OIDCDelegatingProvider` implements MCP SDK's `OAuthAuthorizationServerProvider`. Takes `resource_url` as constructor param. Uses `EphemeralStore` for short-lived auth codes/state.
 - **`oauth_store.py`** — `OAuthStore` persists clients, access tokens, and refresh tokens in a separate `mcp_oauth` CouchDB database. Owns cascading revocation via `delete_paired_tokens()`.
 - **`oauth_callback.py`** — Starlette route handler for OIDC redirect. Validates ID token (signature, issuer, audience, `email_verified`), checks authorized email, issues MCP auth code.
-- **`config.py`** — When `oauth_issuer_url` is set, `oauth_client_id`, `oauth_client_secret`, and `oauth_authorized_email` are all required.
+- **`config.py`** — When `oauth_issuer_url` is set, `oauth_client_id`, `oauth_client_secret`, `oauth_authorized_email`, and `oauth_allowed_redirect_uris` are all required.
 - OAuth initialization is **deferred** — `asyncio.run(_initialize_oauth())` happens in `main()`, not at import time. This preserves `importlib.reload()` compatibility in tests.
 - `pyjwt[crypto]` is an optional dependency (`[oauth]` extra). Dev deps include it via `[dev]`.
 
