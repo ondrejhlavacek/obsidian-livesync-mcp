@@ -4,6 +4,7 @@ import asyncio
 import logging
 import time
 from hashlib import sha256
+from uuid import UUID
 
 import httpx
 from mcp.server.auth.provider import AccessToken, RefreshToken
@@ -36,6 +37,13 @@ DESIGN_DOC = {
 
 def token_doc_id(token_type: str, token: str) -> str:
     return f"{token_type}:{sha256(token.encode()).hexdigest()}"
+
+
+def is_issued_client_id(client_id: str) -> bool:
+    try:
+        return str(UUID(client_id)) == client_id
+    except ValueError:
+        return False
 
 
 class OAuthStore:
@@ -102,6 +110,8 @@ class OAuthStore:
     # ── Client CRUD ───────────────────────────────────────────────
 
     async def get_client(self, client_id: str) -> OAuthClientInformationFull | None:
+        if not is_issued_client_id(client_id):
+            return None
         resp = await self._get(f"/client:{client_id}")
         if resp.status_code == 404:
             return None

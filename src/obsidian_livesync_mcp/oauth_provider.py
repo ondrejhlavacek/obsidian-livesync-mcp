@@ -147,8 +147,8 @@ class OIDCDelegatingProvider(OAuthAuthorizationServerProvider):
     async def register_client(self, client_info: OAuthClientInformationFull) -> None:
         if not self._has_only_allowed_redirect_uris(client_info):
             logger.warning(
-                "Rejected OAuth client registration with redirect URIs %s",
-                client_info.redirect_uris,
+                "Rejected OAuth client registration with redirect hosts %s",
+                [uri.host for uri in client_info.redirect_uris or []],
             )
             raise RegistrationError(
                 error="invalid_redirect_uri", error_description="redirect URI is not allowed"

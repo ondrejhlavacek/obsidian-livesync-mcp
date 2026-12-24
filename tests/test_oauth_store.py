@@ -77,7 +77,7 @@ async def test_ensure_db_skips_existing_database(store):
 
 async def test_save_and_get_client(store, mock_couch):
     client_info = OAuthClientInformationFull(
-        client_id="test-client",
+        client_id="0b6f0c5e-3f0a-4c55-9d7e-6a1c2f6d8b11",
         client_secret="test-secret",
         redirect_uris=["https://example.com/callback"],
         grant_types=["authorization_code", "refresh_token"],
@@ -86,19 +86,23 @@ async def test_save_and_get_client(store, mock_couch):
     )
 
     # Save: check for existing (not found), then put
-    mock_couch.get("/client:test-client").mock(return_value=httpx.Response(404))
-    mock_couch.put("/client:test-client").mock(return_value=httpx.Response(201, json={"ok": True}))
+    mock_couch.get("/client:0b6f0c5e-3f0a-4c55-9d7e-6a1c2f6d8b11").mock(
+        return_value=httpx.Response(404)
+    )
+    mock_couch.put("/client:0b6f0c5e-3f0a-4c55-9d7e-6a1c2f6d8b11").mock(
+        return_value=httpx.Response(201, json={"ok": True})
+    )
     await store.save_client(client_info)
 
     # Get: return the doc
-    mock_couch.get("/client:test-client").mock(
+    mock_couch.get("/client:0b6f0c5e-3f0a-4c55-9d7e-6a1c2f6d8b11").mock(
         return_value=httpx.Response(
             200,
             json={
-                "_id": "client:test-client",
+                "_id": "client:0b6f0c5e-3f0a-4c55-9d7e-6a1c2f6d8b11",
                 "_rev": "1-abc",
                 "type": "client",
-                "client_id": "test-client",
+                "client_id": "0b6f0c5e-3f0a-4c55-9d7e-6a1c2f6d8b11",
                 "client_secret": "test-secret",
                 "redirect_uris": ["https://example.com/callback"],
                 "grant_types": ["authorization_code", "refresh_token"],
@@ -107,14 +111,16 @@ async def test_save_and_get_client(store, mock_couch):
             },
         )
     )
-    result = await store.get_client("test-client")
+    result = await store.get_client("0b6f0c5e-3f0a-4c55-9d7e-6a1c2f6d8b11")
     assert result is not None
-    assert result.client_id == "test-client"
+    assert result.client_id == "0b6f0c5e-3f0a-4c55-9d7e-6a1c2f6d8b11"
 
 
 async def test_get_client_not_found(store, mock_couch):
-    mock_couch.get("/client:unknown").mock(return_value=httpx.Response(404))
-    result = await store.get_client("unknown")
+    mock_couch.get("/client:0b6f0c5e-3f0a-4c55-9d7e-6a1c2f6d8b11").mock(
+        return_value=httpx.Response(404)
+    )
+    result = await store.get_client("0b6f0c5e-3f0a-4c55-9d7e-6a1c2f6d8b11")
     assert result is None
 
 

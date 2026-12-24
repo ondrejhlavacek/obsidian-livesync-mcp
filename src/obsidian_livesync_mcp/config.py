@@ -101,6 +101,8 @@ class Config:
         return _split_list(self.oauth_authorized_email or "")
 
     def is_redirect_uri_allowed(self, redirect_uri: str) -> bool:
+        if "#" in redirect_uri:
+            return False
         return any(
             redirect_uri.startswith(allowed) if allowed.endswith("/") else redirect_uri == allowed
             for allowed in self.oauth_allowed_redirect_uris

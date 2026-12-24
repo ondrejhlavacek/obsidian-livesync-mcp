@@ -57,6 +57,7 @@ def test_resource_metadata_matches_mcp_url(oauth_app):
         ("https://claude.ai/api/mcp/auth_callback/other", 400),
         ("https://chatgpt.com/connector/oauth/../../other", 400),
         ("https://chatgpt.com.evil.example/connector/oauth/abc", 400),
+        ("https://chatgpt.com/connector/oauth/abc123#fragment", 400),
         ("https://evil.example/callback", 400),
     ],
 )
@@ -70,3 +71,12 @@ def test_registration_only_accepts_allowed_redirect_uris(oauth_app, redirect_uri
             json={"redirect_uris": [redirect_uri], "token_endpoint_auth_method": "none"},
         )
     assert response.status_code == status
+
+
+def test_unknown_client_id_never_reaches_couchdb(oauth_app):
+    client = TestClient(oauth_app, base_url=RESOURCE_URL)
+    with respx.mock(assert_all_called=False) as couch:
+        route = couch.route(host="couch.test").respond(200, json={})
+        response = client.get("/authorize", params={"client_id": "x/../../vault/_all_docs"})
+    assert response.status_code == 400
+    assert not route.called
