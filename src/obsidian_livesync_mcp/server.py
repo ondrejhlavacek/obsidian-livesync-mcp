@@ -60,7 +60,7 @@ if _transport == "streamable-http":
         _server_kwargs["auth_server_provider"] = _oauth_provider
         _server_kwargs["auth"] = AuthSettings(
             issuer_url=AnyHttpUrl(_resource_url),
-            resource_server_url=AnyHttpUrl(_resource_url),
+            resource_server_url=AnyHttpUrl(f"{_resource_url.rstrip('/')}/mcp"),
             required_scopes=[],
             client_registration_options=ClientRegistrationOptions(enabled=True),
         )

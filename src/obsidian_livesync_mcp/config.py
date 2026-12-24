@@ -11,6 +11,10 @@ def _env_int(name: str, default: int) -> int:
     return int(raw)
 
 
+def _env_list(name: str) -> tuple[str, ...]:
+    return tuple(item.strip() for item in os.environ.get(name, "").split(",") if item.strip())
+
+
 @dataclass(frozen=True)
 class Config:
     couch_url: str = os.environ.get("OBSIDIAN_COUCH_URL", "") or os.environ.get("COUCHDB_URL", "")
@@ -45,6 +49,9 @@ class Config:
     oauth_client_id: str | None = os.environ.get("OAUTH_CLIENT_ID") or None
     oauth_client_secret: str | None = os.environ.get("OAUTH_CLIENT_SECRET") or None
     oauth_authorized_email: str | None = os.environ.get("OAUTH_AUTHORIZED_EMAIL") or None
+    oauth_allowed_redirect_uris: tuple[str, ...] = field(
+        default_factory=lambda: _env_list("OAUTH_ALLOWED_REDIRECT_URIS")
+    )
 
     def __post_init__(self):
         if not self.couch_url:
@@ -82,6 +89,14 @@ class Config:
     @property
     def oauth_enabled(self) -> bool:
         return self.oauth_issuer_url is not None
+
+    def is_redirect_uri_allowed(self, redirect_uri: str) -> bool:
+        if not self.oauth_allowed_redirect_uris:
+            return True
+        return any(
+            redirect_uri.startswith(allowed) if allowed.endswith("/") else redirect_uri == allowed
+            for allowed in self.oauth_allowed_redirect_uris
+        )
 
     @property
     def oauth_callback_path(self) -> str:

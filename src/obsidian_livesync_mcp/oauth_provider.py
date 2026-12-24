@@ -17,8 +17,10 @@ from mcp.server.auth.provider import (
     AccessToken,
     AuthorizationCode,
     AuthorizationParams,
+    AuthorizeError,
     OAuthAuthorizationServerProvider,
     RefreshToken,
+    RegistrationError,
     TokenError,
 )
 from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
@@ -141,6 +143,14 @@ class OIDCDelegatingProvider(OAuthAuthorizationServerProvider):
         return await self.store.get_client(client_id)
 
     async def register_client(self, client_info: OAuthClientInformationFull) -> None:
+        redirect_uris = [str(uri) for uri in client_info.redirect_uris or []]
+        if not all(self.config.is_redirect_uri_allowed(uri) for uri in redirect_uris):
+            logger.warning(
+                "Rejected OAuth client registration with redirect URIs %s", redirect_uris
+            )
+            raise RegistrationError(
+                error="invalid_redirect_uri", error_description="redirect URI is not allowed"
+            )
         await self.store.save_client(client_info)
         logger.info("Registered OAuth client: %s", client_info.client_id)
 
@@ -148,6 +158,11 @@ class OIDCDelegatingProvider(OAuthAuthorizationServerProvider):
         self, client: OAuthClientInformationFull, params: AuthorizationParams
     ) -> str:
         """Store client's auth params and redirect to OIDC provider for login."""
+        if not self.config.is_redirect_uri_allowed(str(params.redirect_uri)):
+            raise AuthorizeError(
+                error="unauthorized_client", error_description="redirect URI is not allowed"
+            )
+
         internal_state = secrets.token_urlsafe(32)
         upstream_code_verifier = self._generate_pkce_verifier()
         upstream_code_challenge = self._pkce_challenge_s256(upstream_code_verifier)

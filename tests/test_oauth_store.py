@@ -34,6 +34,7 @@ def store():
 
 async def test_ensure_db_creates_database_and_design_doc(store):
     with respx.mock:
+        respx.get(BASE_URL).mock(return_value=httpx.Response(404))
         # Database creation
         respx.put(f"{COUCH_URL}/{OAUTH_DB_NAME}").mock(
             return_value=httpx.Response(201, json={"ok": True})
@@ -51,9 +52,7 @@ async def test_ensure_db_creates_database_and_design_doc(store):
 async def test_ensure_db_skips_existing_database(store):
     with respx.mock:
         # Database already exists
-        respx.put(f"{COUCH_URL}/{OAUTH_DB_NAME}").mock(
-            return_value=httpx.Response(412, json={"error": "file_exists"})
-        )
+        respx.get(BASE_URL).mock(return_value=httpx.Response(200, json={}))
         # Design doc exists with same views
         respx.get(f"{BASE_URL}/_design/oauth").mock(
             return_value=httpx.Response(

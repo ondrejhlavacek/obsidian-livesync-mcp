@@ -162,6 +162,7 @@ python -m obsidian_livesync_mcp.server
 - Install with OAuth support: `pip install obsidian-livesync-mcp[oauth]`
 - Register the MCP server as a client with your OIDC provider
 - Set the redirect URI to `{MCP_RESOURCE_URL}/oauth/callback` (e.g., `https://your-mcp-server.example.com/oauth/callback`)
+- If the CouchDB user is not a server admin, create the `mcp_oauth` database in advance and make the user its admin and only member
 - The OIDC provider must include the `email` and `email_verified` claims in ID tokens
 
 **OAuth and API key can coexist:** If both `OAUTH_ISSUER_URL` and `MCP_API_KEY` are set, OAuth is the primary auth method and the static API key works as a fallback. This lets claude.ai use OAuth while Claude Code continues using the API key.
@@ -172,6 +173,7 @@ python -m obsidian_livesync_mcp.server
 | `OAUTH_CLIENT_ID` | For OAuth | Client ID registered with the OIDC provider |
 | `OAUTH_CLIENT_SECRET` | For OAuth | Client secret for the OIDC provider |
 | `OAUTH_AUTHORIZED_EMAIL` | For OAuth | Email address authorized to access the vault |
+| `OAUTH_ALLOWED_REDIRECT_URIS` | Recommended | Comma-separated redirect URIs that OAuth clients may register. An entry ending with `/` matches as a prefix. Without it, any client can register any redirect URI. |
 | `MCP_API_KEY` | No | Static Bearer token (works alongside or instead of OAuth) |
 | `MCP_RESOURCE_URL` | For OAuth / transfer URLs | Public URL of the MCP server |
 | `MCP_LINK_TTL_SECONDS` | No | Transfer URL lifetime in seconds (default 300) |

@@ -67,9 +67,12 @@ class OAuthStore:
 
     async def ensure_db(self) -> None:
         """Create the OAuth database and design document if they don't exist."""
-        # Create database
-        resp = await self._put(f"{self._couch_url}/{OAUTH_DB_NAME}")
-        if resp.status_code not in (201, 412):  # 412 = already exists
+        resp = await self._get(self._base_url)
+        if resp.status_code == 404:
+            resp = await self._put(self._base_url)
+            if resp.status_code != 412:  # 412 = already exists
+                resp.raise_for_status()
+        else:
             resp.raise_for_status()
 
         # Create or update design document
