@@ -17,6 +17,7 @@ from mcp.server.auth.provider import (
     AccessToken,
     AuthorizationCode,
     AuthorizationParams,
+    AuthorizeError,
     OAuthAuthorizationServerProvider,
     RefreshToken,
     RegistrationError,
@@ -160,6 +161,11 @@ class OIDCDelegatingProvider(OAuthAuthorizationServerProvider):
         self, client: OAuthClientInformationFull, params: AuthorizationParams
     ) -> str:
         """Store client's auth params and redirect to OIDC provider for login."""
+        if params.resource and not self._is_own_resource(str(params.resource)):
+            raise AuthorizeError(
+                error="invalid_request", error_description="resource is not served here"
+            )
+
         internal_state = secrets.token_urlsafe(32)
         upstream_code_verifier = self._generate_pkce_verifier()
         upstream_code_challenge = self._pkce_challenge_s256(upstream_code_verifier)
@@ -317,6 +323,9 @@ class OIDCDelegatingProvider(OAuthAuthorizationServerProvider):
         await self.store.delete_token(token_doc_id(token_type, token.token))
 
     # ── Helpers ────────────────────────────────────────────────────
+
+    def _is_own_resource(self, resource: str) -> bool:
+        return resource.rstrip("/") in (self.resource_url, f"{self.resource_url}/mcp")
 
     def _has_only_allowed_redirect_uris(self, client: OAuthClientInformationFull) -> bool:
         return bool(client.redirect_uris) and all(

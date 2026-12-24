@@ -2,6 +2,7 @@
 
 import importlib
 
+import httpx
 import pytest
 import respx
 from starlette.testclient import TestClient
@@ -73,10 +74,45 @@ def test_registration_only_accepts_allowed_redirect_uris(oauth_app, redirect_uri
     assert response.status_code == status
 
 
-def test_unknown_client_id_never_reaches_couchdb(oauth_app):
+def test_malformed_client_id_never_reaches_couchdb(oauth_app):
     client = TestClient(oauth_app, base_url=RESOURCE_URL)
     with respx.mock(assert_all_called=False) as couch:
         route = couch.route(host="couch.test").respond(200, json={})
         response = client.get("/authorize", params={"client_id": "x/../../vault/_all_docs"})
     assert response.status_code == 400
     assert not route.called
+
+
+@pytest.mark.parametrize(
+    ("resource", "expected_host"),
+    [
+        (f"{RESOURCE_URL}/mcp", "accounts.example.com"),
+        ("https://evil.example/mcp", "claude.ai"),
+        (f"{RESOURCE_URL}.evil.example/mcp", "claude.ai"),
+    ],
+)
+def test_login_starts_only_for_own_resource(oauth_app, monkeypatch, resource, expected_host):
+    client_id = "0b6f0c5e-3f0a-4c55-9d7e-6a1c2f6d8b11"
+    redirect_uri = "https://claude.ai/api/mcp/auth_callback"
+    provider = server_module._oauth_provider
+    monkeypatch.setattr(
+        provider, "_authorization_endpoint", "https://accounts.example.com/authorize"
+    )
+    client = TestClient(oauth_app, base_url=RESOURCE_URL, follow_redirects=False)
+    with respx.mock as couch:
+        couch.get(f"{COUCH_URL}/mcp_oauth/client:{client_id}").respond(
+            200, json={"client_id": client_id, "redirect_uris": [redirect_uri]}
+        )
+        response = client.get(
+            "/authorize",
+            params={
+                "client_id": client_id,
+                "redirect_uri": redirect_uri,
+                "response_type": "code",
+                "code_challenge": "challenge",
+                "code_challenge_method": "S256",
+                "resource": resource,
+            },
+        )
+    assert response.status_code == 302
+    assert httpx.URL(response.headers["location"]).host == expected_host

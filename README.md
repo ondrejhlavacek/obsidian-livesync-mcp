@@ -173,7 +173,7 @@ python -m obsidian_livesync_mcp.server
 | `OAUTH_ISSUER_URL` | For OAuth | OIDC provider's issuer URL (triggers OAuth mode) |
 | `OAUTH_CLIENT_ID` | For OAuth | Client ID registered with the OIDC provider |
 | `OAUTH_CLIENT_SECRET` | For OAuth | Client secret for the OIDC provider |
-| `OAUTH_AUTHORIZED_EMAIL` | For OAuth | Comma-separated email addresses authorized to access the vault. Removing one does not end its existing sessions; delete all access and refresh token documents in `mcp_oauth` to do that. |
+| `OAUTH_AUTHORIZED_EMAIL` | For OAuth | Comma-separated email addresses authorized to access the vault. Removing one does not end its existing sessions. To end them, stop the server, change the list, delete all access and refresh token documents in `mcp_oauth`, and start the server again. |
 | `OAUTH_ALLOWED_REDIRECT_URIS` | For OAuth | Comma-separated redirect URIs that OAuth clients may register. An entry ending with `/` matches as a prefix. |
 | `MCP_API_KEY` | No | Static Bearer token (works alongside or instead of OAuth) |
 | `MCP_RESOURCE_URL` | For OAuth / transfer URLs | Public URL of the MCP server |
