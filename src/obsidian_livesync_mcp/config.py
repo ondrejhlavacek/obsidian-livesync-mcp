@@ -67,6 +67,12 @@ class Config:
                     "Without it, any user who can authenticate with the OIDC provider "
                     "would have full vault access."
                 )
+            if not self.oauth_allowed_redirect_uris:
+                raise ValueError(
+                    "OAUTH_ALLOWED_REDIRECT_URIS is required when OAUTH_ISSUER_URL is set. "
+                    "Without it, a login link crafted by anyone could deliver an "
+                    "authorization code for the vault to their own server."
+                )
         if self.link_ttl_seconds <= 0:
             raise ValueError("MCP_LINK_TTL_SECONDS must be positive.")
         if self.max_upload_bytes <= 0:
@@ -91,8 +97,6 @@ class Config:
         return self.oauth_issuer_url is not None
 
     def is_redirect_uri_allowed(self, redirect_uri: str) -> bool:
-        if not self.oauth_allowed_redirect_uris:
-            return True
         return any(
             redirect_uri.startswith(allowed) if allowed.endswith("/") else redirect_uri == allowed
             for allowed in self.oauth_allowed_redirect_uris

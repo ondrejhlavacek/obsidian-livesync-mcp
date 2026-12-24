@@ -32,7 +32,7 @@ if _transport == "streamable-http":
 
     _api_key = os.environ.get("MCP_API_KEY", "")
     _port = int(os.environ.get("MCP_PORT", "8080"))
-    _resource_url = os.environ.get("MCP_RESOURCE_URL", f"http://localhost:{_port}")
+    _resource_url = os.environ.get("MCP_RESOURCE_URL", f"http://localhost:{_port}").rstrip("/")
 
     if os.environ.get("OAUTH_ISSUER_URL"):
         _config = Config()
@@ -60,7 +60,7 @@ if _transport == "streamable-http":
         _server_kwargs["auth_server_provider"] = _oauth_provider
         _server_kwargs["auth"] = AuthSettings(
             issuer_url=AnyHttpUrl(_resource_url),
-            resource_server_url=AnyHttpUrl(f"{_resource_url.rstrip('/')}/mcp"),
+            resource_server_url=AnyHttpUrl(f"{_resource_url}/mcp"),
             required_scopes=[],
             client_registration_options=ClientRegistrationOptions(enabled=True),
         )

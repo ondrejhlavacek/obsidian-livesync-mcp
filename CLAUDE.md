@@ -62,6 +62,7 @@ OAUTH_ISSUER_URL=https://your-oidc-provider.example.com
 OAUTH_CLIENT_ID=your-client-id
 OAUTH_CLIENT_SECRET=your-client-secret
 OAUTH_AUTHORIZED_EMAIL=you@example.com
+OAUTH_ALLOWED_REDIRECT_URIS=https://claude.ai/api/mcp/auth_callback
 ```
 
 ## Architecture

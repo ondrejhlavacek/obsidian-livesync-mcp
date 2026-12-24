@@ -17,7 +17,6 @@ from mcp.server.auth.provider import (
     AccessToken,
     AuthorizationCode,
     AuthorizationParams,
-    AuthorizeError,
     OAuthAuthorizationServerProvider,
     RefreshToken,
     RegistrationError,
@@ -26,7 +25,7 @@ from mcp.server.auth.provider import (
 from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
 
 from .config import Config
-from .oauth_store import OAuthStore
+from .oauth_store import OAuthStore, token_doc_id
 
 logger = logging.getLogger(__name__)
 
@@ -140,13 +139,16 @@ class OIDCDelegatingProvider(OAuthAuthorizationServerProvider):
     # ── OAuthAuthorizationServerProvider interface ─────────────────
 
     async def get_client(self, client_id: str) -> OAuthClientInformationFull | None:
-        return await self.store.get_client(client_id)
+        client = await self.store.get_client(client_id)
+        if client is None or not self._has_only_allowed_redirect_uris(client):
+            return None
+        return client
 
     async def register_client(self, client_info: OAuthClientInformationFull) -> None:
-        redirect_uris = [str(uri) for uri in client_info.redirect_uris or []]
-        if not all(self.config.is_redirect_uri_allowed(uri) for uri in redirect_uris):
+        if not self._has_only_allowed_redirect_uris(client_info):
             logger.warning(
-                "Rejected OAuth client registration with redirect URIs %s", redirect_uris
+                "Rejected OAuth client registration with redirect URIs %s",
+                client_info.redirect_uris,
             )
             raise RegistrationError(
                 error="invalid_redirect_uri", error_description="redirect URI is not allowed"
@@ -158,11 +160,6 @@ class OIDCDelegatingProvider(OAuthAuthorizationServerProvider):
         self, client: OAuthClientInformationFull, params: AuthorizationParams
     ) -> str:
         """Store client's auth params and redirect to OIDC provider for login."""
-        if not self.config.is_redirect_uri_allowed(str(params.redirect_uri)):
-            raise AuthorizeError(
-                error="unauthorized_client", error_description="redirect URI is not allowed"
-            )
-
         internal_state = secrets.token_urlsafe(32)
         upstream_code_verifier = self._generate_pkce_verifier()
         upstream_code_challenge = self._pkce_challenge_s256(upstream_code_verifier)
@@ -292,7 +289,7 @@ class OIDCDelegatingProvider(OAuthAuthorizationServerProvider):
         # Clean up old tokens (best-effort — new tokens are already persisted)
         try:
             await self.store.delete_paired_tokens(refresh_token.token, "refresh_token")
-            await self.store.delete_token(f"refresh_token:{refresh_token.token}")
+            await self.store.delete_token(token_doc_id("refresh_token", refresh_token.token))
         except Exception:
             logger.exception("Failed to clean up old tokens during refresh")
 
@@ -305,28 +302,26 @@ class OIDCDelegatingProvider(OAuthAuthorizationServerProvider):
         )
 
     async def load_access_token(self, token: str) -> AccessToken | None:
-        # Try CouchDB first
-        result = await self.store.get_access_token(token)
-        if result is not None:
-            return result
-        # Fallback to static API key
-        if self.api_key and token == self.api_key:
+        if self.api_key and secrets.compare_digest(token.encode(), self.api_key.encode()):
             return AccessToken(token=token, client_id="api-key", scopes=[], expires_at=None)
-        return None
+        return await self.store.get_access_token(token)
 
     async def revoke_token(self, token: AccessToken | RefreshToken) -> None:
         """Revoke a token and its paired counterpart (cascading revocation)."""
         if isinstance(token, AccessToken):
             token_type = "access_token"
-            doc_id = f"access_token:{token.token}"
         else:
             token_type = "refresh_token"
-            doc_id = f"refresh_token:{token.token}"
 
         await self.store.delete_paired_tokens(token.token, token_type)
-        await self.store.delete_token(doc_id)
+        await self.store.delete_token(token_doc_id(token_type, token.token))
 
     # ── Helpers ────────────────────────────────────────────────────
+
+    def _has_only_allowed_redirect_uris(self, client: OAuthClientInformationFull) -> bool:
+        return bool(client.redirect_uris) and all(
+            self.config.is_redirect_uri_allowed(str(uri)) for uri in client.redirect_uris
+        )
 
     @property
     def _callback_url(self) -> str:

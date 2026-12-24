@@ -18,6 +18,7 @@ def test_oauth_enabled_with_all_vars():
         oauth_client_id="client-id",
         oauth_client_secret="client-secret",
         oauth_authorized_email="user@example.com",
+        oauth_allowed_redirect_uris=("https://claude.ai/",),
     )
     assert c.oauth_enabled is True
     assert c.oauth_issuer_url == "https://auth.example.com"
@@ -30,6 +31,7 @@ def test_oauth_issuer_without_client_id_raises():
             oauth_issuer_url="https://auth.example.com",
             oauth_client_secret="secret",
             oauth_authorized_email="user@example.com",
+            oauth_allowed_redirect_uris=("https://claude.ai/",),
         )
 
 
@@ -40,6 +42,7 @@ def test_oauth_issuer_without_client_secret_raises():
             oauth_issuer_url="https://auth.example.com",
             oauth_client_id="client-id",
             oauth_authorized_email="user@example.com",
+            oauth_allowed_redirect_uris=("https://claude.ai/",),
         )
 
 
@@ -65,6 +68,7 @@ def test_oauth_authorized_email():
         oauth_client_id="id",
         oauth_client_secret="secret",
         oauth_authorized_email="user@example.com",
+        oauth_allowed_redirect_uris=("https://claude.ai/",),
     )
     assert c.oauth_authorized_email == "user@example.com"
 
@@ -76,6 +80,7 @@ def test_repr_includes_oauth_issuer():
         oauth_client_id="id",
         oauth_client_secret="my-secret-value",
         oauth_authorized_email="user@example.com",
+        oauth_allowed_redirect_uris=("https://claude.ai/",),
     )
     r = repr(c)
     assert "oauth_issuer_url='https://auth.example.com'" in r

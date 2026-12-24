@@ -146,6 +146,7 @@ export OAUTH_ISSUER_URL="https://your-oidc-provider.example.com"
 export OAUTH_CLIENT_ID="your-client-id"         # registered with the OIDC provider
 export OAUTH_CLIENT_SECRET="your-client-secret"  # registered with the OIDC provider
 export OAUTH_AUTHORIZED_EMAIL="you@example.com"  # required: only this email can access
+export OAUTH_ALLOWED_REDIRECT_URIS="https://claude.ai/api/mcp/auth_callback"  # required: where login may return
 
 python -m obsidian_livesync_mcp.server
 ```
@@ -173,7 +174,7 @@ python -m obsidian_livesync_mcp.server
 | `OAUTH_CLIENT_ID` | For OAuth | Client ID registered with the OIDC provider |
 | `OAUTH_CLIENT_SECRET` | For OAuth | Client secret for the OIDC provider |
 | `OAUTH_AUTHORIZED_EMAIL` | For OAuth | Email address authorized to access the vault |
-| `OAUTH_ALLOWED_REDIRECT_URIS` | Recommended | Comma-separated redirect URIs that OAuth clients may register. An entry ending with `/` matches as a prefix. Without it, any client can register any redirect URI. |
+| `OAUTH_ALLOWED_REDIRECT_URIS` | For OAuth | Comma-separated redirect URIs that OAuth clients may register. An entry ending with `/` matches as a prefix. |
 | `MCP_API_KEY` | No | Static Bearer token (works alongside or instead of OAuth) |
 | `MCP_RESOURCE_URL` | For OAuth / transfer URLs | Public URL of the MCP server |
 | `MCP_LINK_TTL_SECONDS` | No | Transfer URL lifetime in seconds (default 300) |

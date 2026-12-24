@@ -58,6 +58,7 @@ def provider(rsa_keys):
         oauth_client_id="mcp-client-id",
         oauth_client_secret="mcp-client-secret",
         oauth_authorized_email="user@example.com",
+        oauth_allowed_redirect_uris=("https://claude.ai/",),
     )
     store = AsyncMock(spec=OAuthStore)
     store._client = AsyncMock()
@@ -451,6 +452,7 @@ async def test_callback_urlencodes_basic_auth_credentials(provider, rsa_keys):
         oauth_client_id="client+id",
         oauth_client_secret="secret+value",
         oauth_authorized_email="user@example.com",
+        oauth_allowed_redirect_uris=("https://claude.ai/",),
     )
 
     provider.ephemeral.save(

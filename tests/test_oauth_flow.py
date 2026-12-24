@@ -45,7 +45,7 @@ def test_resource_metadata_matches_mcp_url(oauth_app):
         response = client.post("/mcp", json={})
 
     assert response.status_code == 401
-    assert metadata_url in response.headers["www-authenticate"]
+    assert f'resource_metadata="{metadata_url}"' in response.headers["www-authenticate"]
     assert client.get(metadata_url).json()["resource"] == f"{RESOURCE_URL}/mcp"
 
 

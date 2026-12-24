@@ -16,7 +16,7 @@ from mcp.shared.auth import OAuthClientInformationFull
 
 from obsidian_livesync_mcp.config import Config
 from obsidian_livesync_mcp.oauth_provider import OIDCDelegatingProvider
-from obsidian_livesync_mcp.oauth_store import OAuthStore
+from obsidian_livesync_mcp.oauth_store import OAuthStore, token_doc_id
 
 ISSUER_URL = "https://auth.example.com"
 DISCOVERY_URL = f"{ISSUER_URL}/.well-known/openid-configuration"
@@ -52,6 +52,7 @@ def config():
         oauth_client_id="mcp-client-id",
         oauth_client_secret="mcp-client-secret",
         oauth_authorized_email="test@example.com",
+        oauth_allowed_redirect_uris=("https://claude.ai/",),
     )
 
 
@@ -102,6 +103,7 @@ async def test_initialize_fetches_discovery_and_jwks():
         oauth_client_id="id",
         oauth_client_secret="secret",
         oauth_authorized_email="test@example.com",
+        oauth_allowed_redirect_uris=("https://claude.ai/",),
     )
     store = AsyncMock(spec=OAuthStore)
     store._client = AsyncMock()
@@ -132,6 +134,7 @@ async def test_initialize_fails_on_bad_discovery():
         oauth_client_id="id",
         oauth_client_secret="secret",
         oauth_authorized_email="test@example.com",
+        oauth_allowed_redirect_uris=("https://claude.ai/",),
     )
     store = AsyncMock(spec=OAuthStore)
     store._client = AsyncMock()
@@ -328,7 +331,7 @@ async def test_exchange_refresh_token_rotates_tokens(provider, mock_store, sampl
     assert mock_store.save_access_token.called
     assert mock_store.save_refresh_token.called
     mock_store.delete_paired_tokens.assert_called_once_with("old_ref", "refresh_token")
-    mock_store.delete_token.assert_called_once_with("refresh_token:old_ref")
+    mock_store.delete_token.assert_called_once_with(token_doc_id("refresh_token", "old_ref"))
 
 
 # ── load_access_token ─────────────────────────────────────────────
@@ -344,13 +347,14 @@ async def test_load_access_token_from_store(provider, mock_store):
     assert result == mock_token
 
 
-async def test_load_access_token_falls_back_to_api_key(provider, mock_store):
+async def test_load_access_token_accepts_api_key_without_store_lookup(provider, mock_store):
     mock_store.get_access_token.return_value = None
 
     result = await provider.load_access_token("static-key-123")
     assert result is not None
     assert result.client_id == "api-key"
     assert result.token == "static-key-123"
+    mock_store.get_access_token.assert_not_called()
 
 
 async def test_load_access_token_unknown_returns_none(provider, mock_store):
@@ -372,4 +376,4 @@ async def test_revoke_cascades_deletion(provider, mock_store):
 
     # Should delete paired tokens and then the token itself
     mock_store.delete_paired_tokens.assert_called_once_with("tok_to_revoke", "access_token")
-    mock_store.delete_token.assert_called_once_with("access_token:tok_to_revoke")
+    mock_store.delete_token.assert_called_once_with(token_doc_id("access_token", "tok_to_revoke"))

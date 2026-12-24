@@ -134,11 +134,16 @@ async def handle_oauth_callback(
             return _error_redirect(
                 redirect_uri, original_state, "access_denied", "userinfo lookup failed"
             )
+        if "sub" not in claims or userinfo.get("sub") != claims["sub"]:
+            logger.warning("OAuth login rejected: UserInfo subject does not match the ID token")
+            return _error_redirect(
+                redirect_uri, original_state, "access_denied", "userinfo subject mismatch"
+            )
         claims = {**userinfo, **claims}
 
     # Check user authorization
     email = claims.get("email")
-    if not claims.get("email_verified", False):
+    if claims.get("email_verified") is not True:
         logger.warning("OAuth login rejected: email %s is not verified", email)
         return _error_redirect(redirect_uri, original_state, "access_denied", "email not verified")
 
