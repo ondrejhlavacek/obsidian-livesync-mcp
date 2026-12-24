@@ -11,8 +11,8 @@ def _env_int(name: str, default: int) -> int:
     return int(raw)
 
 
-def _env_list(name: str) -> tuple[str, ...]:
-    return tuple(item.strip() for item in os.environ.get(name, "").split(",") if item.strip())
+def _split_list(raw: str) -> tuple[str, ...]:
+    return tuple(item.strip() for item in raw.split(",") if item.strip())
 
 
 @dataclass(frozen=True)
@@ -50,7 +50,7 @@ class Config:
     oauth_client_secret: str | None = os.environ.get("OAUTH_CLIENT_SECRET") or None
     oauth_authorized_email: str | None = os.environ.get("OAUTH_AUTHORIZED_EMAIL") or None
     oauth_allowed_redirect_uris: tuple[str, ...] = field(
-        default_factory=lambda: _env_list("OAUTH_ALLOWED_REDIRECT_URIS")
+        default_factory=lambda: _split_list(os.environ.get("OAUTH_ALLOWED_REDIRECT_URIS", ""))
     )
 
     def __post_init__(self):
@@ -61,7 +61,7 @@ class Config:
                 raise ValueError("OAUTH_CLIENT_ID is required when OAUTH_ISSUER_URL is set.")
             if not self.oauth_client_secret:
                 raise ValueError("OAUTH_CLIENT_SECRET is required when OAUTH_ISSUER_URL is set.")
-            if not self.oauth_authorized_email:
+            if not self.oauth_authorized_emails:
                 raise ValueError(
                     "OAUTH_AUTHORIZED_EMAIL is required when OAUTH_ISSUER_URL is set. "
                     "Without it, any user who can authenticate with the OIDC provider "
@@ -95,6 +95,10 @@ class Config:
     @property
     def oauth_enabled(self) -> bool:
         return self.oauth_issuer_url is not None
+
+    @property
+    def oauth_authorized_emails(self) -> tuple[str, ...]:
+        return _split_list(self.oauth_authorized_email or "")
 
     def is_redirect_uri_allowed(self, redirect_uri: str) -> bool:
         return any(

@@ -145,7 +145,7 @@ export MCP_RESOURCE_URL="https://your-mcp-server.example.com"  # public URL
 export OAUTH_ISSUER_URL="https://your-oidc-provider.example.com"
 export OAUTH_CLIENT_ID="your-client-id"         # registered with the OIDC provider
 export OAUTH_CLIENT_SECRET="your-client-secret"  # registered with the OIDC provider
-export OAUTH_AUTHORIZED_EMAIL="you@example.com"  # required: only this email can access
+export OAUTH_AUTHORIZED_EMAIL="you@example.com"  # required: only these emails (comma-separated) can access
 export OAUTH_ALLOWED_REDIRECT_URIS="https://claude.ai/api/mcp/auth_callback"  # required: where login may return
 
 python -m obsidian_livesync_mcp.server
@@ -164,16 +164,16 @@ python -m obsidian_livesync_mcp.server
 - Register the MCP server as a client with your OIDC provider
 - Set the redirect URI to `{MCP_RESOURCE_URL}/oauth/callback` (e.g., `https://your-mcp-server.example.com/oauth/callback`)
 - If the CouchDB user is not a server admin, create the `mcp_oauth` database in advance and make the user its admin and only member
-- The OIDC provider must include the `email` and `email_verified` claims in ID tokens
+- The OIDC provider must include the `email` and `email_verified` claims in ID tokens or from its UserInfo endpoint
 
-**OAuth and API key can coexist:** If both `OAUTH_ISSUER_URL` and `MCP_API_KEY` are set, OAuth is the primary auth method and the static API key works as a fallback. This lets claude.ai use OAuth while Claude Code continues using the API key.
+**OAuth and API key can coexist:** If both `OAUTH_ISSUER_URL` and `MCP_API_KEY` are set, both methods are accepted. This lets claude.ai use OAuth while Claude Code continues using the API key.
 
 | Variable | Required | Description |
 |----------|----------|-------------|
 | `OAUTH_ISSUER_URL` | For OAuth | OIDC provider's issuer URL (triggers OAuth mode) |
 | `OAUTH_CLIENT_ID` | For OAuth | Client ID registered with the OIDC provider |
 | `OAUTH_CLIENT_SECRET` | For OAuth | Client secret for the OIDC provider |
-| `OAUTH_AUTHORIZED_EMAIL` | For OAuth | Email address authorized to access the vault |
+| `OAUTH_AUTHORIZED_EMAIL` | For OAuth | Comma-separated email addresses authorized to access the vault. Removing one does not end its existing sessions; delete the `mcp_oauth` tokens to do that. |
 | `OAUTH_ALLOWED_REDIRECT_URIS` | For OAuth | Comma-separated redirect URIs that OAuth clients may register. An entry ending with `/` matches as a prefix. |
 | `MCP_API_KEY` | No | Static Bearer token (works alongside or instead of OAuth) |
 | `MCP_RESOURCE_URL` | For OAuth / transfer URLs | Public URL of the MCP server |

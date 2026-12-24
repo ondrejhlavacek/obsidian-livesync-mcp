@@ -100,17 +100,13 @@ async def handle_oauth_callback(
                 },
             )
         if token_response.status_code != 200:
-            logger.error(
-                "OIDC token exchange failed: %d %s",
-                token_response.status_code,
-                token_response.text,
-            )
+            logger.error("OIDC token exchange failed: HTTP %d", token_response.status_code)
             return _error_redirect(
                 redirect_uri, original_state, "server_error", "upstream token exchange failed"
             )
         token_data = token_response.json()
-    except httpx.HTTPError:
-        logger.exception("OIDC token exchange HTTP error")
+    except httpx.HTTPError as e:
+        logger.error("OIDC token exchange HTTP error: %s", type(e).__name__)
         return _error_redirect(
             redirect_uri, original_state, "server_error", "upstream authentication failed"
         )
@@ -139,7 +135,7 @@ async def handle_oauth_callback(
             return _error_redirect(
                 redirect_uri, original_state, "access_denied", "userinfo subject mismatch"
             )
-        claims = {**userinfo, **claims}
+        claims = userinfo
 
     # Check user authorization
     email = claims.get("email")
@@ -147,16 +143,9 @@ async def handle_oauth_callback(
         logger.warning("OAuth login rejected: email %s is not verified", email)
         return _error_redirect(redirect_uri, original_state, "access_denied", "email not verified")
 
-    if provider.config.oauth_authorized_email:
-        if email != provider.config.oauth_authorized_email:
-            logger.warning(
-                "Unauthorized OAuth user: %s (expected %s)",
-                email,
-                provider.config.oauth_authorized_email,
-            )
-            return _error_redirect(
-                redirect_uri, original_state, "access_denied", "unauthorized user"
-            )
+    if email not in provider.config.oauth_authorized_emails:
+        logger.warning("Unauthorized OAuth user: %s", email)
+        return _error_redirect(redirect_uri, original_state, "access_denied", "unauthorized user")
 
     # Generate MCP authorization code
     mcp_code = secrets.token_urlsafe(32)
@@ -250,13 +239,9 @@ async def _fetch_userinfo(
                 headers={"Authorization": f"Bearer {access_token}"},
             )
         if response.status_code != 200:
-            logger.warning(
-                "UserInfo lookup failed: HTTP %d %s",
-                response.status_code,
-                response.text,
-            )
+            logger.warning("UserInfo lookup failed: HTTP %d", response.status_code)
             return None
         return response.json()
-    except httpx.HTTPError:
-        logger.exception("UserInfo lookup HTTP error")
+    except httpx.HTTPError as e:
+        logger.error("UserInfo lookup HTTP error: %s", type(e).__name__)
         return None

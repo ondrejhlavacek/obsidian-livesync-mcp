@@ -57,7 +57,7 @@ def provider(rsa_keys):
         oauth_issuer_url=ISSUER_URL,
         oauth_client_id="mcp-client-id",
         oauth_client_secret="mcp-client-secret",
-        oauth_authorized_email="user@example.com",
+        oauth_authorized_email="other@example.com, user@example.com",
         oauth_allowed_redirect_uris=("https://claude.ai/",),
     )
     store = AsyncMock(spec=OAuthStore)
